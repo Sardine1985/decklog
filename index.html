@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0b2236">
+<title>DeckLog – mic test</title>
+<style>
+  :root{--bg:#0b2236;--card:#12324d;--txt:#eef4f9;--mut:#9fb6c9;--acc:#2fb67c;--red:#e5484d}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--txt);
+       padding:max(16px,env(safe-area-inset-top)) 16px 32px}
+  h1{font-size:22px;margin:4px 0 2px}
+  p.sub{color:var(--mut);margin:0 0 18px;font-size:15px}
+  .card{background:var(--card);border-radius:14px;padding:16px;margin-bottom:14px}
+  label{display:block;font-weight:600;margin-bottom:8px}
+  .row{display:flex;gap:10px;align-items:flex-start}
+  textarea{flex:1;min-height:110px;font-size:17px;border-radius:10px;border:0;padding:12px;resize:vertical}
+  button.mic{width:72px;height:72px;border-radius:50%;border:0;background:var(--acc);color:#fff;font-size:30px;flex:none}
+  button.mic.on{background:var(--red);animation:p 1s infinite}
+  @keyframes p{50%{transform:scale(1.08)}}
+  button.b{border:0;border-radius:10px;padding:12px 16px;font-size:16px;background:#2a5a82;color:#fff;margin-top:10px}
+  #status{margin-top:10px;font-size:15px;color:var(--mut);min-height:20px}
+  #status.ok{color:var(--acc)} #status.bad{color:#ff8a8d}
+  pre{white-space:pre-wrap;font-size:13px;color:var(--mut);margin:0}
+</style>
+</head>
+<body>
+  <h1>DeckLog – mic test</h1>
+  <p class="sub">Tap the green mic once and talk. Your words should appear in the box.</p>
+
+  <div class="card">
+    <label for="t">Describe a problem</label>
+    <div class="row">
+      <textarea id="t" placeholder="e.g. Port engine high temperature alarm"></textarea>
+      <button class="mic" id="mic" aria-label="Start voice typing">🎤</button>
+    </div>
+    <div id="status"></div>
+  </div>
+
+  <div class="card">
+    <label>Speaker test</label>
+    <button class="b" id="say">🔊 Read the box out loud</button>
+  </div>
+
+  <div class="card">
+    <label>Phone details (send me a screenshot if it fails)</label>
+    <pre id="info"></pre>
+  </div>
+
+<script>
+const $=id=>document.getElementById(id);
+const box=$('t'),mic=$('mic'),st=$('status');
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+function status(msg,cls){st.textContent=msg;st.className=cls||''}
+
+$('info').textContent=[
+  'Browser: '+navigator.userAgent,
+  'Secure page (https): '+window.isSecureContext,
+  'Voice typing available: '+!!SR,
+  'Read aloud available: '+('speechSynthesis' in window),
+  'Opened as home-screen app: '+(navigator.standalone===true||matchMedia('(display-mode: standalone)').matches)
+].join('\n');
+
+let rec=null,on=false,base='';
+if(!SR){
+  status('Voice typing is not available in this browser. On iPhone, open this page in Safari.','bad');
+}
+mic.onclick=()=>{
+  if(!SR) return;
+  if(on){rec.stop();return}
+  rec=new SR();
+  rec.lang='en-GB';
+  rec.interimResults=true;
+  rec.continuous=false;
+  base=box.value?box.value.replace(/\s*$/,' '):'';
+  rec.onstart=()=>{on=true;mic.classList.add('on');status('Listening… speak now.','ok')};
+  rec.onresult=e=>{
+    let txt='';
+    for(let i=0;i<e.results.length;i++) txt+=e.results[i][0].transcript;
+    box.value=base+txt;
+  };
+  rec.onerror=e=>{
+    const m={'not-allowed':'Microphone blocked. In Settings → Safari → Microphone, choose Allow, then reload.',
+             'service-not-allowed':'Voice typing is blocked. Turn on Settings → General → Keyboard → Enable Dictation, then reload.',
+             'no-speech':'Didn\'t hear anything. Tap the mic and try again.',
+             'network':'No internet connection for voice typing.'};
+    status(m[e.error]||('Error: '+e.error),'bad');
+  };
+  rec.onend=()=>{on=false;mic.classList.remove('on');if(st.className==='ok')status(box.value?'Done. It worked!':'Stopped.',box.value?'ok':'')};
+  try{rec.start()}catch(err){status('Could not start: '+err.message,'bad')}
+};
+
+$('say').onclick=()=>{
+  if(!('speechSynthesis' in window)){status('Read aloud is not available here.','bad');return}
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(box.value||'Nothing in the box yet. Tap the mic and say something first.');
+  u.lang='en-GB';
+  speechSynthesis.speak(u);
+};
+</script>
+</body>
+</html>

@@ -809,7 +809,7 @@ async function sendDefect(){
     $('ov').hidden=true;draft=null;toast('Defect reported to the master',()=>nref.delete());
   }catch(err){btn.disabled=false;btn.textContent='Report defect';$('err').textContent=saveErr(err)}
 }
-function quickAsk(){const i=$('qask'),q=i?i.value.trim():'';openFault();if(!draft||draft.kind!=='fault')return;if(!q){setTimeout(()=>{const d=$('f-desc');if(d)d.focus()},120);return}draft.desc=q;drawFault();if(sampler&&canWrite!==false)askFault()}
+function quickAsk(){const i=document.querySelector('#'+view+' #qask')||$('qask'),q=i?i.value.trim():'';openFault();if(!draft||draft.kind!=='fault')return;if(!q){setTimeout(()=>{const d=$('f-desc');if(d)d.focus()},120);return}draft.desc=q;drawFault();if(sampler&&canWrite!==false)askFault()}
 function openFault(){
   if(!myRole()){toast('Pick your job on board first');return}
   draft={kind:'fault',desc:'',equip:'',blobs:[],thumbs:[],media:[],busy:0,answer:'',asking:false,saved:false};
@@ -1062,7 +1062,7 @@ function renderMaster(){
   const done=R.filter(r=>r.decided&&(r.status==='approved'||r.status==='returned')).sort((a,b)=>b.decided-a.decided).slice(0,5);
   const isM=myRole()==='master';
   $('master').innerHTML=`
-  ${sosBtn()}${visitorsBlock()}
+  ${sosBtn()}${askBar()}${visitorsBlock()}
   ${(()=>{const o=OB.filter(x=>!x.seen);return o.length?`<h2>New observations (${o.length})</h2>${o.map(x=>obCard(x,isM||canAdmin()?'master':'view')).join('')}`:''})()}
   ${isM?'':`<div class="status">Only someone signed in as Master can approve. </div>`}
   ${notesBlock(true)}
@@ -1102,7 +1102,7 @@ function renderOffice(){
   const pct=timed.length?Math.round(onTime/timed.length*100):null;
   const cantSail=D.some(d=>d.status!=='fixed'&&+d.sev===3);
   $('office').innerHTML=`
-  ${accessBlock()}
+  ${sosBtn()}${askBar()}${accessBlock()}
   ${canAdmin()?visitorsBlock():''}
   <h2 style="margin-top:4px">${cantSail?"Vessel has a defect stopping it sailing":over?`${over} PMS job${over>1?'s':''} overdue`:'All PMS jobs in date'}</h2>
   <div class="ring">${pct===null?ringSvg(0).replace('>0%<','>–<'):ringSvg(pct)}<div><b>PMS done on time, last 30 days</b><p>${pct===null?'Shows once the master has signed off jobs.':`${onTime} of ${timed.length} signed-off jobs were done by their due date.`}</p></div></div>
@@ -1160,7 +1160,7 @@ function renderVessel(){
   if(myRole()==='visitor'&&!visOk(me)){const x=VS[me]||{};$('vessel').innerHTML=whoBar()+`<div class="pick"><h2>${x.ended?'Your visit has ended':'Your access has run out'}</h2><p class="meta">${x.ended?'Thanks for your input. If you\'re back on board, ask again.':'Ask the master to add a day, or ask again.'}</p><div class="btns"><button class="btn" data-act="visitme">Ask to come aboard again</button></div></div>`;return}
   const obsB=`<h2>Observations and advice (${OB.length})</h2><p class="meta">From crew, masters, superintendents, surveyors and other visitors. Kept on this vessel's record for every crew after.</p><div class="btns" style="margin-bottom:10px"><button class="btn" data-act="obs">+ Add an observation</button></div>${OB.slice(0,obsAll?999:5).map(o=>obCard(o,canLetIn()?'master':'view')).join('')||'<div class="empty">Nothing yet.</div>'}${OB.length>5&&!obsAll?`<div class="btns"><button class="btn ghost" data-act="obsall">Show all ${OB.length}</button></div>`:''}`;
   const visTop=myRole()==='visitor'?`<div class="next"><div><span>Visiting until ${fmt(+(VS[me]||{}).until)}</span><b>Welcome aboard ${esc(vName()||'')}</b><span>Add what you notice. It stays on the vessel record for every crew after you.</span></div><button class="btn" data-act="obs">Add an observation</button></div><div class="tiles" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px"><button class="btn ghost" data-act="defect">Report a defect</button><button class="btn ghost" data-act="note">Leave a note</button><button class="btn ghost" data-act="fault">Ask or find a fault</button><button class="btn ghost" data-act="praise">Praise someone</button></div>`:'';
-  $('vessel').innerHTML=whoBar()+sosBtn()+visTop+`
+  $('vessel').innerHTML=whoBar()+sosBtn()+askBar()+visTop+`
   ${!V.length?'<div class="empty">No vessels added yet.'+(adm?' Add the first one below.':' Ask the office to add your vessel.')+'</div>':!v?'<div class="empty">Choose the vessel you\'re on (above) to see its plans and equipment.</div>':`
   <div class="vhead"><h2>${esc(v.name)}</h2><p>${esc(v.cls||'')}${v.cls?' · ':''}${docs.length} document${docs.length===1?'':'s'} · ${eq.length} equipment item${eq.length===1?'':'s'}</p></div>${NT.length?notesBlock(true):''}
   ${(()=>{const L={};R.filter(r=>r.hours&&!isNaN(+r.hours)).forEach(r=>{const t=task(r.taskId);if(!t)return;const k=t.equip||t.name;if(!L[k]||r.at>L[k].at)L[k]={h:+r.hours,at:r.at}});const k=Object.keys(L).sort();return k.length?`<h2>Running hours</h2><div class="hrsgrid">${k.map(n=>`<div><small>${esc(n)}</small><b>${L[n].h.toLocaleString()} h</b><small>logged ${fmtD(L[n].at)}</small></div>`).join('')}</div>`:''})()}

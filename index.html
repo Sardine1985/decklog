@@ -468,6 +468,7 @@ function openPart(link){
 const SYMS=['Alarm going off',"Won't start",'Leak','No power','Overheating','Strange noise','Low pressure','Where is it?'];
 const knowStats=()=>{const vid=myVid();return{eq:vEq().length,solved:F.filter(f=>f.fix).length+D.filter(d=>d.status==='fixed'&&d.fix).length,tips:vEq().reduce((a,e)=>a+(String(e.notes||'').match(/Tip from /g)||[]).length,0),obs:OB.length}};
 function askBar(){const k=knowStats();return`<div class="askbar"><h3>Got a problem?</h3><p>Describe it in your own words. DeckLog checks this vessel's equipment and every fix logged before.</p><div class="askrow"><input id="qask" type="search" enterkeyhint="go" placeholder="e.g. genset light flashing 7 times" aria-label="Describe the problem"><button class="btn" data-act="qask">Ask</button></div><div class="syms">${SYMS.map(x=>`<button class="sym" data-sym="${esc(x)}">${esc(x)}</button>`).join('')}</div><div class="known"><span>DeckLog knows this vessel:</span><span><b>${k.eq}</b> equipment</span><span><b>${k.solved}</b> solved problems</span><span><b>${k.tips}</b> crew tips</span><span><b>${k.obs}</b> observations</span></div></div>`}
+const actionsBar=()=>`<div class="actions"><button class="act def" data-act="defect">${warnSvg} Report a defect</button><button class="act" data-act="part">${boxSvg} Request a part</button><button class="act" data-act="handover">${swapSvg} Crew change handover</button><button class="act" data-act="tbt"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 14l6-10 6 10z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M2 14h16v3H2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg> Toolbox talk</button><button class="act" data-act="extra"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 6v8M6 10h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg> Log other work</button><button class="act" data-act="praise" style="color:var(--ok)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2l2.4 5 5.4.6-4 3.7 1.1 5.3L10 14l-4.9 2.6 1.1-5.3-4-3.7 5.4-.6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg> Praise someone</button></div>`;
 function renderCrew(){
   if(!ready()){$('crew').innerHTML=whoBar();return}
   const rows=T.map(t=>({t,s:state(t)})).sort((a,b)=>a.s.rank-b.s.rank||(a.s.d??0)-(b.s.d??0)||(a.t.order??0)-(b.t.order??0));
@@ -482,7 +483,7 @@ function renderCrew(){
   ${sosBtn()}${askBar()}
   ${notesBlock(true)}
   ${nx?`<div class="next"><div><span>Next job</span><b>${esc(nx.t.name)}</b><span>${esc(nx.t.equip)} · ${nx.s.label}</span></div><button class="btn" data-open="${esc(nx.t.id)}">Start</button></div>`:''}
-  <div class="actions"><button class="act def" data-act="defect">${warnSvg} Report a defect</button><button class="act" data-act="part">${boxSvg} Request a part</button><button class="act" data-act="handover">${swapSvg} Crew change handover</button><button class="act" data-act="tbt"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 14l6-10 6 10z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M2 14h16v3H2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg> Toolbox talk</button><button class="act" data-act="extra"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 6v8M6 10h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg> Log other work</button><button class="act" data-act="praise" style="color:var(--ok)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2l2.4 5 5.4.6-4 3.7 1.1 5.3L10 14l-4.9 2.6 1.1-5.3-4-3.7 5.4-.6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg> Praise someone</button></div>
+  ${actionsBar()}
   <div class="chips">
     <div class="chip hot"><b>${over}</b><span>Overdue</span></div>
     <div class="chip"><b>${today}</b><span>Due today</span></div>
@@ -1063,7 +1064,8 @@ function renderMaster(){
   const done=R.filter(r=>r.decided&&(r.status==='approved'||r.status==='returned')).sort((a,b)=>b.decided-a.decided).slice(0,5);
   const isM=myRole()==='master';
   $('master').innerHTML=`
-  ${sosBtn()}${askBar()}${visitorsBlock()}
+  ${sosBtn()}${askBar()}
+  ${actionsBar()}${visitorsBlock()}
   ${(()=>{const o=OB.filter(x=>!x.seen);return o.length?`<h2>New observations (${o.length})</h2>${o.map(x=>obCard(x,isM||canAdmin()?'master':'view')).join('')}`:''})()}
   ${isM?'':`<div class="status">Only someone signed in as Master can approve. </div>`}
   ${notesBlock(true)}

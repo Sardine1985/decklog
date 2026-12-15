@@ -1,0 +1,11 @@
+name = "decklog-ask"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+FIREBASE_PROJECT_ID = "decklog-2149d"
+OWNER_EMAIL = "samuel.baird01@gmail.com"
+ALLOWED_ORIGINS = "https://sardine1985.github.io"
+MODEL = "claude-sonnet-5-5"
+MAX_PER_10_MIN = "20"
+# The Anthropic key is a secret: set it with  npx wrangler secret put ANTHROPIC_API_KEY

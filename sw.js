@@ -1,6 +1,6 @@
 /* DeckLog service worker: lets the app open with no signal.
    The log data itself is kept offline by Firestore; this keeps the app's own files. */
-const VERSION = 'decklog-v1';
+const VERSION = 'decklog-v2';
 const SHELL = [
   './',
   'index.html',
@@ -37,7 +37,7 @@ self.addEventListener('fetch', e => {
   if (appFile) {
     // Network first so updates arrive straight away; the saved copy when there's no signal.
     e.respondWith(
-      fetch(req).then(res => {
+      fetch(req, { cache: 'no-store' }).then(res => {
         if (res.ok) { const copy = res.clone(); caches.open(VERSION).then(c => c.put(req.mode === 'navigate' ? 'index.html' : req, copy)); }
         return res;
       }).catch(() => caches.match(req).then(r => r || caches.match('index.html')))

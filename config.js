@@ -7,3 +7,6 @@ const firebaseConfig = {
   appId: "1:361629895238:web:a97a81dbebe4ad6aecd847"
 };
 window.DECKLOG_FIREBASE = firebaseConfig;
+
+// AI "ask for help" box. Paste your worker address here once it's set up (see SETUP.md), e.g.
+// window.DECKLOG_ASK_URL = 'https://decklog-ask.YOUR-NAME.workers.dev';

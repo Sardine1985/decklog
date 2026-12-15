@@ -1,130 +1,41 @@
 rules_version = '2';
-
-// DeckLog Firestore security rules
-// Enforces on the server what the app's screens only hide:
-//  - nobody sees the log until the office lets them in (a role) or a master/office gives them a visit
-//  - only the office (or the owner) can give or change roles
-//  - PIN hashes are only readable by their owner, the office, and accounts the office marks as shared tablets
-// Before publishing: copy your current rules somewhere safe so you can put them back if anything breaks.
-
+// DeckLog Firestore security rules. This is the live copy, published 15 Dec 2026.
+// Change these in the Firebase console (Firestore > Rules) and keep this file the same.
 service cloud.firestore {
-  match /databases/{database}/documents {
+match /databases/{database}/documents {
+function signed() { return request.auth != null; }
+function uid() { return request.auth.uid; }
+function isOwner() { return signed() && request.auth.token.email == 'samuel.baird01@gmail.com' && request.auth.token.email_verified == true; }
+function person() { return get(/databases/$(database)/documents/people/$(uid())); }
+function hasPerson() { return signed() && exists(/databases/$(database)/documents/people/$(uid())); }
+function role() { return hasPerson() ? person().data.get('role', '') : ''; }
+function staff() { return isOwner() || role() in ['crew', 'master', 'engineer', 'office']; }
+function visitor() { return signed() && exists(/databases/$(database)/documents/visits/$(uid())) && get(/databases/$(database)/documents/visits/$(uid())).data.get('until', 0) > request.time.toMillis() && get(/databases/$(database)/documents/visits/$(uid())).data.get('ended', 0) in [0, false, null]; }
+function member() { return staff() || visitor(); }
+function office() { return isOwner() || role() == 'office'; }
+function master() { return office() || role() == 'master'; }
+function mine() { return resource.data.get('by', '') == uid() || resource.data.get('crew', '') == uid(); }
 
-    // ---------- helpers ----------
-    function signedIn() { return request.auth != null; }
-    function uid() { return request.auth.uid; }
-    function isOwner() {
-      return signedIn()
-        && request.auth.token.email == 'samuel.baird01@gmail.com'
-        && request.auth.token.email_verified == true;
-    }
-    function person() { return get(/databases/$(database)/documents/people/$(uid())).data; }
-    function hasRole() {
-      return signedIn()
-        && exists(/databases/$(database)/documents/people/$(uid()))
-        && person().role in ['crew', 'master', 'engineer', 'office'];
-    }
-    function roleIs(r) { return hasRole() && person().role == r; }
-    function isOffice() { return isOwner() || roleIs('office'); }
-    function isMaster() { return roleIs('master'); }
-    function onVisit() {
-      let p = /databases/$(database)/documents/visits/$(uid());
-      return signedIn() && exists(p)
-        && get(p).data.get('ended', 0) in [0, false, null]
-        && get(p).data.get('until', 0) > request.time.toMillis();
-    }
-    function staff() { return isOwner() || hasRole(); }       // admitted crew, master, engineer, office
-    function member() { return staff() || onVisit(); }        // staff plus live visitors
-    function self(u) { return signedIn() && uid() == u; }
-    function authoredBy() { return resource.data.get('by', '') == uid(); }
-
-    // ---------- people, joining, visits ----------
-
-    // Roles. Readable by anyone signed in (the app needs it to know if you've been let in).
-    match /people/{u} {
-      allow read: if signedIn();
-      allow write: if isOffice();
-    }
-
-    // Display names.
-    match /names/{u} {
-      allow read: if signedIn();
-      allow write: if self(u);
-    }
-
-    // Join requests: you can only make, change or withdraw your own.
-    match /joins/{u} {
-      allow read: if self(u) || isOffice() || isMaster();
-      allow create, update: if self(u);
-      allow delete: if self(u) || isOffice();
-    }
-
-    // Visitor passes: given by the master or office. A visitor can only end their own visit.
-    match /visits/{u} {
-      allow read: if self(u) || staff();
-      allow write: if isOffice() || isMaster();
-      allow update: if self(u)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ended', 'at']);
-    }
-
-    // Shared-device PINs (hashed). Never readable by ordinary crew phones.
-    match /pins/{u} {
-      allow read: if self(u) || isOffice() || (hasRole() && person().get('shared', false) == true);
-      allow write: if self(u) && (hasRole() || isOwner());
-      allow delete: if self(u) || isOffice();
-    }
-
-    // Which vessel someone is on.
-    match /myv/{u} {
-      allow read: if member();
-      allow write: if self(u) || isOffice();
-    }
-
-    // Praise: one document per author.
-    match /praise/{u} {
-      allow read: if member();
-      allow write: if self(u) && member();
-      allow delete: if self(u) || isOffice();
-    }
-
-    // ---------- vessel library ----------
-
-    // Vessel list is readable when signing up (you choose your vessel in the join request).
-    match /vessels/{id} {
-      allow read: if signedIn();
-      allow create, update: if staff();
-      allow delete: if isOffice();
-    }
-
-    function isLibrary(col) {
-      return col in ['equip', 'vdocs', 'tasks', 'epimgs', 'meta', 'content', 'bulletins'];
-    }
-    function isLog(col) {
-      return col in ['records', 'defects', 'parts', 'faults', 'obs', 'extra', 'toolbox',
-                     'drills', 'acks', 'praiseActions'];
-    }
-
-    match /{col}/{id} {
-      // Library: equipment, documents, PMS jobs, EP images, vessel info, procedures, bulletins
-      allow read: if isLibrary(col) && member();
-      allow create, update: if isLibrary(col) && staff();
-      allow delete: if isLibrary(col) && isOffice();
-
-      // Log: completed jobs, defects, parts, faults, observations, extra work, toolbox talks, drills
-      allow read, create: if isLog(col) && member();
-      allow update: if isLog(col) && (staff() || (member() && authoredBy()));
-      allow delete: if isLog(col) && isOffice();
-    }
-
-    // ---------- day-to-day log ----------
-
-    // Notes expire and any member's app tidies them up.
-    match /notes/{id} {
-      allow read, create: if member();
-      allow update: if staff() || (member() && authoredBy());
-      allow delete: if member();
-    }
-
-    // Everything else is closed.
-  }
+match /people/{id} { allow read: if signed(); allow write: if office(); }
+match /names/{id} { allow read: if signed(); allow write: if signed() && id == uid(); }
+match /joins/{id} { allow read: if signed() && (id == uid() || member()); allow create, update: if signed() && id == uid(); allow delete: if signed() && (id == uid() || master()); }
+match /visits/{id} { allow read: if signed() && (id == uid() || member()); allow write: if master(); }
+match /vessels/{id} { allow read: if signed(); allow write: if office(); }
+match /myv/{id} { allow read: if member(); allow write: if member() && id == uid(); }
+match /pins/{id} { allow read: if signed() && (id == uid() || office() || (staff() && person().data.get('shared', false) == true)); allow create, update: if member() && id == uid(); allow delete: if signed() && (id == uid() || office()); }
+match /praise/{id} { allow read: if office(); allow create, update: if member() && id == uid(); allow delete: if office() || (signed() && id == uid()); }
+match /praiseActions/{id} { allow read, write: if office(); }
+match /tasks/{id} { allow read: if member(); allow write: if office(); }
+match /content/{id} { allow read: if member(); allow write: if isOwner(); }
+match /epimgs/{id} { allow read: if member(); allow write: if isOwner(); }
+match /meta/{id} { allow read: if member(); allow write: if office(); }
+match /bulletins/{id} { allow read: if member(); allow write: if office(); }
+match /equip/{id} { allow read: if member(); allow create, delete: if office() || role() == 'engineer'; allow update: if member(); }
+match /vdocs/{id} { allow read: if member(); allow write: if office() || role() == 'engineer'; }
+match /acks/{id} { allow read: if member(); allow create: if member() && request.resource.data.uid == uid(); allow delete: if office(); }
+match /{col}/{id} {
+allow read, create, update: if member() && col in ['records', 'defects', 'parts', 'faults', 'notes', 'obs', 'toolbox', 'drills', 'extra'];
+allow delete: if member() && col in ['records', 'defects', 'parts', 'faults', 'notes', 'obs', 'toolbox', 'drills', 'extra'] && (mine() || master() || (col == 'notes' && resource.data.get('expires', 0) < request.time.toMillis()));
+}
+}
 }

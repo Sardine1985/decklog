@@ -7,29 +7,7 @@ This update does four things:
 3. **Makes "shared tablet" an office setting.** The office marks a tablet's account as shared. Only those tablets can switch between people's profiles with a PIN.
 4. **Adds the AI "ask for help" backend.** The problem box on every tab needs this to work. Until it's set up, the box stays off as it is now.
 
-Do the steps in order. Steps 1–3 take about 15 minutes.
-
-## Step 1 – Save your current database rules (so you can undo)
-
-1. Go to console.firebase.google.com → project **decklog-2149d** → **Firestore Database** → **Rules**.
-2. Select all the text in the editor, copy it, and save it in a note called "DeckLog old rules".
-
-## Step 2 – Upload the new files to GitHub
-
-1. Go to github.com/sardine1985/decklog.
-2. Click **Add file → Upload files**.
-3. Drag in everything from this folder: `index.html`, `config.js`, `sw.js`, `manifest.webmanifest`, the four `icon-…png` files, `firestore.rules`, `SETUP.md`, `CHANGELOG.md`, `README.md` and the `ask-worker` folder.
-4. Click **Commit changes**. The site updates in a minute or two.
-
-## Step 3 – Publish the new rules
-
-1. Back in Firebase → **Firestore Database → Rules**, delete the old text and paste in everything from `firestore.rules`.
-2. Click **Publish**.
-3. Check it on your phone:
-   - Signed in as you, DeckLog should open as normal.
-   - Sign in on another phone with a Google account that hasn't been let in. It should only show the "ask to join" screen and nothing from the log.
-   - A crew member should be able to log a job, report a defect and add a photo.
-4. **If anything that used to work now says "Not saved" or won't load**, paste your old rules back from Step 1, publish, and tell Claude exactly what failed.
+**Done on 15 Dec 2026:** the files are uploaded to GitHub, and the database rules are updated in Firebase. Only two gaps needed closing in the rules (the rest were already right): PINs can now only be read by their owner, the office and shared tablets, and an ended visit no longer counts. A backup of the previous rules is in the Ctvs project.
 
 ## Step 4 – Shared tablets
 

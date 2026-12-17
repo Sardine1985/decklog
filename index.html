@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com https://www.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' blob: data:; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.workers.dev https://www.gstatic.com https://apis.google.com; frame-src https://decklog-2149d.firebaseapp.com https://accounts.google.com https://apis.google.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <title>DeckLog</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -290,6 +292,26 @@ html.nomic .mic,html.nomic .heard{display:none}html.nomic .micw textarea,html.no
   firebase.initializeApp(cfg);
   const auth=firebase.auth(),fs=firebase.firestore();
   try{fs.enablePersistence({synchronizeTabs:true}).catch(()=>{})}catch(_){}
+  /* Activity log: every change anyone makes is written to an append-only 'audit' collection.
+     The database rules stop anyone, the office included, from editing or deleting these entries. */
+  (function(){
+    const SKIP=/^(audit|names)\//, SV=()=>firebase.firestore.FieldValue.serverTimestamp();
+    const summ=d=>{if(!d||typeof d!=='object')return null;const o={};let n=0;for(const k of Object.keys(d)){if(++n>40)break;const v=d[k];
+      if(typeof v==='string')o[k]=v.startsWith('data:')?'[photo]':v.slice(0,300);
+      else if(typeof v==='number'||typeof v==='boolean'||v===null)o[k]=v;
+      else if(Array.isArray(v))o[k]='['+v.length+' item'+(v.length===1?'':'s')+']';
+      else o[k]='{…}'}return o};
+    const log=(action,path,data)=>{try{if(SKIP.test(path))return;const u=auth.currentUser;if(!u)return;
+      const as=(window.__dlMe&&window.__dlMe())||u.uid;
+      const ref=fs.collection('audit').doc();
+      oSet.call(ref,{at:SV(),t:Date.now(),uid:u.uid,as:String(as),action,path:String(path).slice(0,190),data:path.startsWith('pins/')?null:summ(data)}).catch(()=>{})}catch(_){}};
+    const DR=firebase.firestore.DocumentReference.prototype,CR=firebase.firestore.CollectionReference.prototype;
+    const oSet=DR.set,oUpd=DR.update,oDel=DR.delete;
+    DR.set=function(d,o){const p=oSet.call(this,d,o);log(o&&o.merge?'merge':'set',this.path,d);return p};
+    DR.update=function(...a){const p=oUpd.apply(this,a);log('update',this.path,a[0]&&typeof a[0]==='object'?a[0]:null);return p};
+    DR.delete=function(){const p=oDel.call(this);log('delete',this.path,null);return p};
+    CR.add=function(d){const ref=this.doc();log('create',ref.path,d);return oSet.call(ref,d).then(()=>ref)};
+  })();
   const L=document.getElementById('lock');
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   function msg(e){const c=e&&e.code||'';return c.includes('popup-closed')||c.includes('cancelled-popup')?'':c.includes('wrong-password')||c.includes('invalid-credential')||c.includes('invalid-login')?'Wrong email or password.':c.includes('user-not-found')?'No account with that email. Tap "Create account".':c.includes('email-already')?'That email already has an account. Sign in instead.':c.includes('weak-password')?'Use at least 8 characters.':c.includes('invalid-email')?'Check the email address.':c.includes('network')?'No signal. Try again when you have signal.':c.includes('unauthorized-domain')?'This website is not allowed to sign in yet.':'Could not sign in. Try again.'}
@@ -303,7 +325,7 @@ html.nomic .mic,html.nomic .heard{display:none}html.nomic .micw textarea,html.no
     <p class="lerr" id="si-err">${esc(err||'')}</p>
     <button class="btn" id="si-in" type="button">Sign in</button>
     <button class="btn ghost" id="si-new" type="button">Create account</button>
-    <button class="btn ghost" id="si-reset" type="button" style="min-height:38px;font-size:14px">Forgot password</button></div>`;
+    <button class="btn ghost" id="si-reset" type="button" style="min-height:38px;font-size:14px">Forgot password</button><p class="or" style="margin-top:10px"><a href="privacy.html" style="color:inherit">How DeckLog uses your information</a></p></div>`;
     const er=t=>{const x=document.getElementById('si-err');if(x)x.textContent=t||''};
     const ep=()=>[document.getElementById('si-e').value.trim(),document.getElementById('si-p').value];
     document.getElementById('si-g').onclick=()=>{er('Opening Google…');const p=new firebase.auth.GoogleAuthProvider();p.setCustomParameters({prompt:'select_account'});auth.signInWithPopup(p).catch(e=>{if(String(e&&e.code).includes('popup-blocked')||String(e&&e.code).includes('operation-not-supported')){auth.signInWithRedirect(p)}else er(msg(e))})};
@@ -360,6 +382,7 @@ let TBA=[];
 const spkSvg='<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 8h3l4-3v10l-4-3H3z" fill="currentColor"/><path d="M13 7a4 4 0 0 1 0 6M15.5 4.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
 let F=[];
 let db=null,user=null,assets=null,me=null,canWrite=null,owner=false;
+window.__dlMe=()=>me;
 const canAdmin=()=>(owner&&me===realMe)||(P[me]==='office'&&canWrite!==false);
 const canPick=k=>owner&&me===realMe;
 let PX={},OBA=[],OB=[],JN={},VS={},MV={};
@@ -1138,6 +1161,7 @@ function renderOffice(){
   <button class="btn ghost" data-act="csv">Copy audit report</button></div></div>
   <p class="meta" style="margin-top:8px">Every approved job with who did it, when, the master's sign-off and photo proof. Ready for client audits and inspections.</p>
   ${shown.map(r=>{const t=task(r.taskId)||{name:'Removed job'};return`<div class="log"><div><h3>${esc(t.name)}</h3><span class="meta">${esc(nm(r.crew))} · done ${fmt(r.at)}${r.hours?` · ${esc(r.hours)} h`:''} · signed off by ${esc(nm(r.decidedBy))}</span>${r.parts?`<p class="parts" style="margin:6px 0 0"><b>Parts:</b> ${esc(r.parts)}</p>`:''}${r.comment?`<p class="quote" style="margin:6px 0 0">${esc(r.comment)}</p>`:''}</div><span class="ok">Approved ${fmtD(r.decided)}</span>${photoGrid(r)}</div>`}).join('')||'<div class="empty">No approved jobs yet. They appear here as soon as the master signs one off.</div>'}
+  ${canAdmin()||myRole()==='office'?`<h2>Records and security</h2><div class="card" style="border-top-color:var(--blue)"><h3>Activity log</h3><p class="meta">Every change anyone makes in DeckLog, with who, when and what. Nobody can edit or delete these entries, the office included.</p><div class="btns" style="margin-top:6px"><button class="btn ghost" data-act="auditShow">Show the last 100 changes</button><button class="btn ghost" data-act="backup">Download a full backup</button></div><div id="auditList"></div></div>`:''}
   ${owner&&me===realMe?`<h2>Starter data</h2><div class="card" style="border-top-color:var(--blue)"><h3>Load starter data</h3><p class="meta">Pick the DeckLog starter data file Claude sent you (decklog-starter-data.json). It adds the vessel, PMS jobs, equipment, worked examples and emergency procedures. Safe to load again: it updates the same items.</p><label class="add">Choose the starter data file<input type="file" accept=".json,application/json,text/plain" id="seedfile"></label><p class="meta" id="seedst" style="margin-top:6px"></p></div>`:''}
   ${owner&&me===realMe?`<h2>Test data</h2><div class="card" style="border-top-color:var(--yel)"><h3>Clear test entries</h3><p class="meta">Clears every job sign-off, defect, part request, fault you logged, note, other-work entry, toolbox talk, drill, bulletin and test praise, and sets the PMS due dates back to the starting mix. Equipment, tips, the PMS job list and worked examples stay. Only you can see this.</p><div class="btns"><button class="btn warn" data-act="reset1">Clear test entries</button></div></div>`:''}`;
 }
@@ -1368,6 +1392,20 @@ document.addEventListener('click',async e=>{
     const r=R.find(x=>x.id===id);el.disabled=true;
     try{await db.doc('records/'+id).update({status:'returned',note:txt,decided:Date.now(),decidedBy:me});toast(`Sent back to ${nm(r.crew)}`)}catch(_){el.disabled=false;toast('Not saved. Try again.')}
     return}
+  if(el=g('[data-act=auditShow]')){
+    if(!(canAdmin()||myRole()==='office'))return;el.disabled=true;const box=$('auditList');box.innerHTML='<p class="meta">Loading…</p>';
+    try{const q=await db.collection('audit').orderBy('at','desc').limit(100).get();
+      const what={create:'added',set:'saved',merge:'changed',update:'changed',delete:'deleted'};
+      box.innerHTML=q.empty?'<div class="empty">No changes logged yet.</div>':`<div class="bars">${q.docs.map(d=>{const a=d.data(),t=a.at&&a.at.toMillis?a.at.toMillis():a.t,col=String(a.path||'').split('/')[0],shown=a.data?Object.entries(a.data).filter(([k])=>!['at','by','crew'].includes(k)).slice(0,4).map(([k,v])=>esc(k)+': '+esc(String(v).slice(0,60))).join(' · '):'';return`<div><div class="ackrow"><b>${esc(nm(a.as))}${a.as!==a.uid?' <span class="meta">(on '+esc(nm(a.uid))+'’s device)</span>':''}</b><span class="meta">${t?fmt(t):''}</span></div><em class="meta">${esc(what[a.action]||a.action)} ${esc(col)}${shown?' · '+shown:''}</em></div>`}).join('')}</div>`}
+    catch(_){box.innerHTML='<div class="empty">Could not load the activity log. Check you are online.</div>'}
+    el.disabled=false;return}
+  if(el=g('[data-act=backup]')){
+    if(!(canAdmin()||myRole()==='office'))return;el.disabled=true;toast('Preparing backup…');
+    const cols=['people','names','joins','visits','vessels','myv','tasks','records','defects','parts','faults','notes','obs','toolbox','drills','extra','acks','bulletins','equip','vdocs','meta','content','epimgs','praise','praiseActions','audit'];
+    const out={app:'DeckLog',exportedAt:new Date().toISOString(),exportedBy:me,collections:{}};let miss=[];
+    for(const c of cols){try{const q=await db.collection(c).get();out.collections[c]={};q.docs.forEach(d=>{out.collections[c][d.id]=JSON.parse(JSON.stringify(d.data(),(k,v)=>v&&typeof v.toMillis==='function'?v.toMillis():v))})}catch(_){miss.push(c)}}
+    const blob=new Blob([JSON.stringify(out)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='DeckLog backup '+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);
+    toast(miss.length?'Backup downloaded (skipped: '+miss.join(', ')+')':'Backup downloaded. Keep it somewhere safe.');el.disabled=false;return}
   if(g('[data-act=csv]')){
     const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
     const rows=[['Type','Item','Location','Done or reported by','Date','Signed off or closed by','Sign-off date','On time','Checks','Engine hours','Parts used','Photos','Comment']];

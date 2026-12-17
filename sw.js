@@ -1,11 +1,12 @@
 /* DeckLog service worker: lets the app open with no signal.
    The log data itself is kept offline by Firestore; this keeps the app's own files. */
-const VERSION = 'decklog-v2';
+const VERSION = 'decklog-v3';
 const SHELL = [
   './',
   'index.html',
   'config.js',
   'manifest.webmanifest',
+  'privacy.html',
   'icon-180.png',
   'icon-192.png',
   'icon-512.png',

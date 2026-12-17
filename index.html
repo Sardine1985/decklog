@@ -1158,7 +1158,7 @@ function renderOffice(){
   ${per.length?`<div class="bars">${per.map(p=>`<div class="bar"><span>${esc(nm(p.id))}</span><i style="width:${p.n/mx*100}%"></i><em>${p.n}</em></div>`).join('')}</div>`:'<div class="empty">No one has logged a job yet.</div>'}
   <div class="row" style="margin-top:26px"><h2 style="margin:0">Evidence log</h2>
   <div class="btns" style="margin:0"><select id="of" aria-label="Filter by person"><option value="all">Everyone</option>${ids.map(id=>`<option value="${esc(id)}"${id===officeFilter?' selected':''}>${esc(nm(id))}</option>`).join('')}</select>
-  <button class="btn ghost" data-act="csv">Copy audit report</button></div></div>
+  <button class="btn ghost" data-act="csv">Copy audit report</button><button class="btn ghost" data-act="printRep">Print or save as PDF</button></div></div>
   <p class="meta" style="margin-top:8px">Every approved job with who did it, when, the master's sign-off and photo proof. Ready for client audits and inspections.</p>
   ${shown.map(r=>{const t=task(r.taskId)||{name:'Removed job'};return`<div class="log"><div><h3>${esc(t.name)}</h3><span class="meta">${esc(nm(r.crew))} · done ${fmt(r.at)}${r.hours?` · ${esc(r.hours)} h`:''} · signed off by ${esc(nm(r.decidedBy))}</span>${r.parts?`<p class="parts" style="margin:6px 0 0"><b>Parts:</b> ${esc(r.parts)}</p>`:''}${r.comment?`<p class="quote" style="margin:6px 0 0">${esc(r.comment)}</p>`:''}</div><span class="ok">Approved ${fmtD(r.decided)}</span>${photoGrid(r)}</div>`}).join('')||'<div class="empty">No approved jobs yet. They appear here as soon as the master signs one off.</div>'}
   ${canAdmin()||myRole()==='office'?`<h2>Records and security</h2><div class="card" style="border-top-color:var(--blue)"><h3>Activity log</h3><p class="meta">Every change anyone makes in DeckLog, with who, when and what. Nobody can edit or delete these entries, the office included.</p><div class="btns" style="margin-top:6px"><button class="btn ghost" data-act="auditShow">Show the last 100 changes</button><button class="btn ghost" data-act="backup">Download a full backup</button></div><div id="auditList"></div></div>`:''}
@@ -1232,6 +1232,13 @@ let timer=setTimeout(()=>{if(!ready()&&db&&myRole())status('Still connecting. Ch
 
 async function copy(txt,ok){try{await navigator.clipboard.writeText(txt);toast(ok)}catch(_){draft={kind:'copy'};$('sheet').innerHTML='<h2>Copy this text</h2><p class="meta">Copying straight away was blocked on this device. Press and hold in the box, choose Select all, then Copy.</p><textarea readonly style="min-height:320px;width:calc(100% - 2*max(16px,4vw))"></textarea><div class="btns"><button class="btn grow" data-act="close">Done</button></div>';const ta=$('sheet').querySelector('textarea');ta.value=txt;$('ov').hidden=false;setTimeout(()=>{try{ta.focus();ta.select()}catch(_){}},150)}}
 (function(){const b=$('themebtn'),ap=m=>{if(m)document.documentElement.dataset.theme=m;else delete document.documentElement.dataset.theme;const dark=m==='dark'||(!m&&matchMedia('(prefers-color-scheme: dark)').matches);b.textContent=dark?'Day':'Night'};ap(LS('decklog.theme'));b.onclick=()=>{const dark=b.textContent==='Day',m=dark?'light':'dark';LS('decklog.theme',m);ap(m)};const o=$('offline'),u=()=>o.hidden=navigator.onLine!==false;addEventListener('online',u);addEventListener('offline',u);u()})();
+function auditRows(){
+    const rows=[['Type','Item','Location','Done or reported by','Date','Signed off or closed by','Sign-off date','On time','Checks','Engine hours','Parts used','Photos','Comment']];
+    R.filter(r=>r.status==='approved').sort((a,b)=>b.decided-a.decided).forEach(r=>{const t=task(r.taskId)||{};rows.push(['PMS job',t.name,t.equip,nm(r.crew),fmt(r.at),nm(r.decidedBy),fmt(r.decided),r.dueAt?(r.at<=sod(r.dueAt)+DAY?'Yes':'Late'):'',arr(r.steps).filter(Boolean).length+'/'+arr(r.steps).length,r.hours,r.parts,arr(r.photos).length,r.comment])});
+    D.slice().sort((a,b)=>b.at-a.at).forEach(d=>rows.push(['Defect ('+SEV[d.sev||1]+')',d.title,[d.vessel,d.mcode,d.where,d.serial?'S/N '+d.serial:''].filter(Boolean).join(' / '),nm(d.by),fmt(d.at),d.closedBy?nm(d.closedBy):'',d.closedAt?fmt(d.closedAt):'',d.status==='fixed'?'Fixed':'Open','','','',arr(d.photos).length,[d.desc,d.test?'Testing: '+d.test:''].filter(Boolean).join(' | ')]));
+    PR.slice().sort((a,b)=>b.at-a.at).forEach(r=>rows.push(['Part request ('+r.urg+')',(r.code?r.code+' ':'')+r.name+' x'+r.qty,[r.vessel,r.mcode,r.linkName?'For: '+r.linkName:''].filter(Boolean).join(' / '),nm(r.by),fmt(r.at),r.recvBy?'Received by '+nm(r.recvBy):'',r.receivedAt?fmt(r.receivedAt):'',r.status,'','','',arr(r.photos).length+arr(r.rphotos).length,[r.info,r.note].filter(Boolean).join(' | ')]));
+    EX.slice().sort((a,b)=>b.at-a.at).forEach(x=>rows.push(['Other work (not PMS)',x.what,x.vessel||'',nm(x.by),[x.date,x.from&&x.to?x.from+'-'+x.to:''].filter(Boolean).join(' '),x.seen?nm(x.seen):'',x.seenAt?fmt(x.seenAt):'',x.mins?hm(x.mins):'','','','',arr(x.photos).length,'']));
+    return rows}
 document.addEventListener('click',async e=>{
   const g=s=>e.target.closest(s);let el;
   if(g('[data-act=eplist]')){openEpList();return}
@@ -1406,13 +1413,21 @@ document.addEventListener('click',async e=>{
     for(const c of cols){try{const q=await db.collection(c).get();out.collections[c]={};q.docs.forEach(d=>{out.collections[c][d.id]=JSON.parse(JSON.stringify(d.data(),(k,v)=>v&&typeof v.toMillis==='function'?v.toMillis():v))})}catch(_){miss.push(c)}}
     const blob=new Blob([JSON.stringify(out)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='DeckLog backup '+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);
     toast(miss.length?'Backup downloaded (skipped: '+miss.join(', ')+')':'Backup downloaded. Keep it somewhere safe.');el.disabled=false;return}
+  if(g('[data-act=printRep]')){
+    const rows=auditRows(),head=rows.shift(),w=window.open('','_blank');if(!w){toast('Allow pop-ups to print the report');return}
+    const cols=[0,1,2,3,4,5,6,7,11,12],vn=esc(vName()||meta.vessel||'Vessel'),now=new Date();
+    const groups={};rows.forEach(r=>{const k=String(r[0]).replace(/ \(.*\)$/,'');(groups[k]=groups[k]||[]).push(r)});
+    w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${vn} – DeckLog records</title><style>
+body{font:11px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#111;margin:18px}h1{font-size:18px;margin:0}h2{font-size:14px;margin:18px 0 6px;border-bottom:2px solid #1b3352;padding-bottom:3px}
+.meta{color:#555}table{border-collapse:collapse;width:100%;margin-bottom:8px}th,td{border:1px solid #bbb;padding:3px 5px;text-align:left;vertical-align:top}th{background:#eef2f6}
+tr{page-break-inside:avoid}.sig{display:flex;gap:40px;margin-top:28px}.sig div{flex:1;border-top:1px solid #111;padding-top:4px}@page{size:A4 landscape;margin:12mm}</style></head><body>
+<h1>${vn}: maintenance and defect records</h1><p class="meta">Produced from DeckLog on ${esc(fmt(now.getTime()))} by ${esc(nm(me))}. Every entry is tied to a named, signed-in user. Signed-off entries are locked, and every change is kept in DeckLog's activity log.</p>
+${Object.keys(groups).map(g=>`<h2>${esc(g)} (${groups[g].length})</h2><table><tr>${cols.map(c=>`<th>${esc(head[c])}</th>`).join('')}</tr>${groups[g].map(r=>`<tr>${cols.map(c=>`<td>${esc(r[c]??'')}</td>`).join('')}</tr>`).join('')}</table>`).join('')||'<p>No records yet.</p>'}
+<div class="sig"><div>Master: name and signature</div><div>Date</div><div>Office / DPA: name and signature</div><div>Date</div></div></body></html>`);
+    w.document.close();setTimeout(()=>{try{w.focus();w.print()}catch(_){}},400);return}
   if(g('[data-act=csv]')){
     const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
-    const rows=[['Type','Item','Location','Done or reported by','Date','Signed off or closed by','Sign-off date','On time','Checks','Engine hours','Parts used','Photos','Comment']];
-    R.filter(r=>r.status==='approved').sort((a,b)=>b.decided-a.decided).forEach(r=>{const t=task(r.taskId)||{};rows.push(['PMS job',t.name,t.equip,nm(r.crew),fmt(r.at),nm(r.decidedBy),fmt(r.decided),r.dueAt?(r.at<=sod(r.dueAt)+DAY?'Yes':'Late'):'',arr(r.steps).filter(Boolean).length+'/'+arr(r.steps).length,r.hours,r.parts,arr(r.photos).length,r.comment])});
-    D.slice().sort((a,b)=>b.at-a.at).forEach(d=>rows.push(['Defect ('+SEV[d.sev||1]+')',d.title,[d.vessel,d.mcode,d.where,d.serial?'S/N '+d.serial:''].filter(Boolean).join(' / '),nm(d.by),fmt(d.at),d.closedBy?nm(d.closedBy):'',d.closedAt?fmt(d.closedAt):'',d.status==='fixed'?'Fixed':'Open','','','',arr(d.photos).length,[d.desc,d.test?'Testing: '+d.test:''].filter(Boolean).join(' | ')]));
-    PR.slice().sort((a,b)=>b.at-a.at).forEach(r=>rows.push(['Part request ('+r.urg+')',(r.code?r.code+' ':'')+r.name+' x'+r.qty,[r.vessel,r.mcode,r.linkName?'For: '+r.linkName:''].filter(Boolean).join(' / '),nm(r.by),fmt(r.at),r.recvBy?'Received by '+nm(r.recvBy):'',r.receivedAt?fmt(r.receivedAt):'',r.status,'','','',arr(r.photos).length+arr(r.rphotos).length,[r.info,r.note].filter(Boolean).join(' | ')]));
-    EX.slice().sort((a,b)=>b.at-a.at).forEach(x=>rows.push(['Other work (not PMS)',x.what,x.vessel||'',nm(x.by),[x.date,x.from&&x.to?x.from+'-'+x.to:''].filter(Boolean).join(' '),x.seen?nm(x.seen):'',x.seenAt?fmt(x.seenAt):'',x.mins?hm(x.mins):'','','','',arr(x.photos).length,'']));
+    const rows=auditRows();
     copy(rows.map(r=>r.map(q).join(',')).join('\n'),'Audit report copied. Paste it into a spreadsheet or email');
     return}
 });

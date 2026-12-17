@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-17
+- Activity log: every add, change and delete is recorded (who, whose profile, server time, what changed) in an append-only `audit` collection. Only the office can read it, and nobody can edit or delete it.
+- Signed-off records are locked by the database rules:
+  - approved jobs, fixed defects, received or cancelled parts, signed toolbox talks, and observations or extra work marked as seen can't be changed or deleted except by the office;
+  - crew can only withdraw their own entries before sign-off;
+  - new records can't be created already approved.
+- Office: "Show the last 100 changes", "Download a full backup" (JSON) and "Print or save as PDF" audit report with a signature block.
+- Privacy notice (privacy.html), linked from the sign-in screen.
+- Content Security Policy and referrer policy.
+
 ## 2026-12-15
 - Firestore rules (live, copied to `firestore.rules`): PINs readable only by their owner, the office and shared tablets; ended visits no longer count.
 - PINs: crew phones no longer download everyone's PIN hashes. Only the office and accounts the office marks as shared tablets can read them; other accounts fall back to their own PIN only.

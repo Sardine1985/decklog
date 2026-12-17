@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com https://www.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' blob: data:; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.workers.dev https://www.gstatic.com https://apis.google.com; frame-src https://decklog-2149d.firebaseapp.com https://accounts.google.com https://apis.google.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com https://www.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' blob: data:; connect-src 'self' https://www.google.com https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.workers.dev https://www.gstatic.com https://apis.google.com; frame-src https://decklog-2149d.firebaseapp.com https://accounts.google.com https://apis.google.com https://www.google.com https://recaptcha.google.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>DeckLog</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -282,6 +282,7 @@ html.nomic .mic,html.nomic .heard{display:none}html.nomic .micw textarea,html.no
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-check-compat.js"></script>
 <script src="config.js"></script>
 <script>
 /* DeckLog on its own site: Firebase sign-in + Firestore, shaped like the API the app was written for. */
@@ -290,6 +291,8 @@ html.nomic .mic,html.nomic .heard{display:none}html.nomic .micw textarea,html.no
   const cfg=window.DECKLOG_FIREBASE;
   if(!cfg||!window.firebase){window.claude=null;return}
   firebase.initializeApp(cfg);
+  /* App Check: proves requests come from the real DeckLog site, not a script using a stolen login. */
+  try{if(window.DECKLOG_APPCHECK_KEY&&firebase.appCheck){firebase.appCheck().activate(new firebase.appCheck.ReCaptchaEnterpriseProvider(window.DECKLOG_APPCHECK_KEY),true)}}catch(_){}
   const auth=firebase.auth(),fs=firebase.firestore();
   try{fs.enablePersistence({synchronizeTabs:true}).catch(()=>{})}catch(_){}
   /* Activity log: every change anyone makes is written to an append-only 'audit' collection.

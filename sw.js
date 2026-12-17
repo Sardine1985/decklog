@@ -1,6 +1,6 @@
 /* DeckLog service worker: lets the app open with no signal.
    The log data itself is kept offline by Firestore; this keeps the app's own files. */
-const VERSION = 'decklog-v3';
+const VERSION = 'decklog-v4';
 const SHELL = [
   './',
   'index.html',
@@ -12,7 +12,8 @@ const SHELL = [
   'icon-512.png',
   'https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js',
   'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js',
-  'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js'
+  'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js',
+  'https://www.gstatic.com/firebasejs/10.14.1/firebase-app-check-compat.js'
 ];
 
 self.addEventListener('install', e => {

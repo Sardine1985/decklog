@@ -10,3 +10,6 @@ window.DECKLOG_FIREBASE = firebaseConfig;
 
 // AI "ask for help" box. Paste your worker address here once it's set up (see SETUP.md), e.g.
 // window.DECKLOG_ASK_URL = 'https://decklog-ask.YOUR-NAME.workers.dev';
+
+// App Check (reCAPTCHA Enterprise site key – public, safe to publish)
+window.DECKLOG_APPCHECK_KEY = '6Ldh00kuAAAAAFWQRN_mRuQA5OCJQ-plCzLgVE12';

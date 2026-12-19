@@ -284,6 +284,7 @@ html.nomic .mic,html.nomic .heard{display:none}html.nomic .micw textarea,html.no
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-check-compat.js"></script>
 <script src="config.js"></script>
+<script src="qrcode.js"></script>
 <script>
 /* DeckLog on its own site: Firebase sign-in + Firestore, shaped like the API the app was written for. */
 (function(){
@@ -1161,7 +1162,7 @@ function renderOffice(){
   ${per.length?`<div class="bars">${per.map(p=>`<div class="bar"><span>${esc(nm(p.id))}</span><i style="width:${p.n/mx*100}%"></i><em>${p.n}</em></div>`).join('')}</div>`:'<div class="empty">No one has logged a job yet.</div>'}
   <div class="row" style="margin-top:26px"><h2 style="margin:0">Evidence log</h2>
   <div class="btns" style="margin:0"><select id="of" aria-label="Filter by person"><option value="all">Everyone</option>${ids.map(id=>`<option value="${esc(id)}"${id===officeFilter?' selected':''}>${esc(nm(id))}</option>`).join('')}</select>
-  <button class="btn ghost" data-act="csv">Copy audit report</button><button class="btn ghost" data-act="printRep">Print or save as PDF</button></div></div>
+  <button class="btn ghost" data-act="csv">Copy audit report</button><button class="btn ghost" data-act="printRep">Print or save as PDF</button><button class="btn ghost" data-act="qrStickers">Print QR stickers for jobs</button></div></div>
   <p class="meta" style="margin-top:8px">Every approved job with who did it, when, the master's sign-off and photo proof. Ready for client audits and inspections.</p>
   ${shown.map(r=>{const t=task(r.taskId)||{name:'Removed job'};return`<div class="log"><div><h3>${esc(t.name)}</h3><span class="meta">${esc(nm(r.crew))} · done ${fmt(r.at)}${r.hours?` · ${esc(r.hours)} h`:''} · signed off by ${esc(nm(r.decidedBy))}</span>${r.parts?`<p class="parts" style="margin:6px 0 0"><b>Parts:</b> ${esc(r.parts)}</p>`:''}${r.comment?`<p class="quote" style="margin:6px 0 0">${esc(r.comment)}</p>`:''}</div><span class="ok">Approved ${fmtD(r.decided)}</span>${photoGrid(r)}</div>`}).join('')||'<div class="empty">No approved jobs yet. They appear here as soon as the master signs one off.</div>'}
   ${canAdmin()||myRole()==='office'?`<h2>Records and security</h2><div class="card" style="border-top-color:var(--blue)"><h3>Activity log</h3><p class="meta">Every change anyone makes in DeckLog, with who, when and what. Nobody can edit or delete these entries, the office included.</p><div class="btns" style="margin-top:6px"><button class="btn ghost" data-act="auditShow">Show the last 100 changes</button><button class="btn ghost" data-act="backup">Download a full backup</button></div><div id="auditList"></div></div>`:''}
@@ -1206,7 +1207,9 @@ function renderVessel(){
   ${adm?`<div class="card"><h3>Add a vessel</h3><p class="meta">Each vessel gets its own jobs, defects, plans and equipment list. Crew pick the vessel they're on.</p><div class="form2"><input id="nv-name" type="text" placeholder="Vessel name, e.g. Njord Alpha"><input id="nv-cls" type="text" placeholder="Class, e.g. 26m Damen Twin Axe"></div><div class="btns"><button class="btn" data-act="addVessel">Add vessel</button></div></div>`:''}`;
 }
 function applyFilter(){const q=jobFilter.trim().toLowerCase();document.querySelectorAll('#crew .task').forEach(b=>b.hidden=!!q&&!b.dataset.k.includes(q))}
-function render(){if(locked)return;
+let pendingJob=null;try{pendingJob=new URLSearchParams(location.search).get('job');if(pendingJob)history.replaceState(null,'',location.pathname)}catch(_){}
+function openPendingJob(){if(!pendingJob||!ready()||!myRole())return;const j=pendingJob;pendingJob=null;if(task(j))setTimeout(()=>openTask(j),0);else toast("That job isn't on your vessel's PMS list")}
+function render(){if(locked)return;try{openPendingJob()}catch(_){}
   try{$('oBadge').textContent=(canAdmin()&&Object.keys(JN).filter(k=>JN[k].role!=='visitor'&&pendingJoin(k)).length)||''}catch(_){}
   try{$('cBadge').textContent=(ready()&&T.filter(t=>{const r=state(t).rank;return r===1||r===2}).length)||''}catch(_){}
   $('mBadge').textContent=(OB.filter(o=>!o.seen).length+(canLetIn()?Object.keys(JN).filter(k=>JN[k].role==='visitor'&&pendingJoin(k)).length:0)+R.filter(r=>r.status==='pending').length+D.filter(d=>d.status==='open').length+PR.filter(r=>(r.status||'Awaiting Approval')==='Awaiting Approval').length+EX.filter(x=>!x.seen).length+TB().filter(x=>!x.signed).length)||'';
@@ -1416,6 +1419,20 @@ document.addEventListener('click',async e=>{
     for(const c of cols){try{const q=await db.collection(c).get();out.collections[c]={};q.docs.forEach(d=>{out.collections[c][d.id]=JSON.parse(JSON.stringify(d.data(),(k,v)=>v&&typeof v.toMillis==='function'?v.toMillis():v))})}catch(_){miss.push(c)}}
     const blob=new Blob([JSON.stringify(out)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='DeckLog backup '+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);
     toast(miss.length?'Backup downloaded (skipped: '+miss.join(', ')+')':'Backup downloaded. Keep it somewhere safe.');el.disabled=false;return}
+  if(g('[data-act=qrStickers]')){
+    if(typeof qrcode!=='function'){toast('The QR maker has not loaded. Reload DeckLog and try again');return}
+    const list=T.slice().sort((a,b)=>String(a.equip||'').localeCompare(String(b.equip||''))||String(a.name||'').localeCompare(String(b.name||'')));
+    if(!list.length){toast('No PMS jobs to print yet');return}
+    const w=window.open('','_blank');if(!w){toast('Allow pop-ups to print the stickers');return}
+    const base=location.origin+location.pathname,vn=esc(vName()||meta.vessel||'Vessel');
+    const svg=u=>{const q=qrcode(0,'M');q.addData(u);q.make();return q.createSvgTag({cellSize:4,margin:2,scalable:true})};
+    w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${vn} – DeckLog QR stickers</title><style>
+body{font:11px/1.3 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#111;margin:12px}h1{font-size:16px;margin:0 0 4px}p{margin:0 0 10px;color:#555}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.st{border:1px dashed #999;border-radius:8px;padding:8px;text-align:center;page-break-inside:avoid}
+.st svg{width:38mm;height:38mm;display:block;margin:0 auto 4px}.st b{display:block;font-size:12px}.st small{display:block;color:#444}
+@media print{p.tip{display:none}}</style></head><body><h1>${vn}: PMS job stickers</h1><p class="tip">Print, cut out and stick each one on or next to its equipment. Crew scan it with the phone camera to open that job in DeckLog.</p>
+<div class="grid">${list.map(t=>`<div class="st">${svg(base+'?job='+encodeURIComponent(t.id))}<b>${esc(t.name)}</b>${t.equip?`<small>${esc(t.equip)}</small>`:''}<small>Scan to log this job in DeckLog</small></div>`).join('')}</div></body></html>`);
+    w.document.close();setTimeout(()=>{try{w.focus();w.print()}catch(_){}},400);return}
   if(g('[data-act=printRep]')){
     const rows=auditRows(),head=rows.shift(),w=window.open('','_blank');if(!w){toast('Allow pop-ups to print the report');return}
     const cols=[0,1,2,3,4,5,6,7,11,12],vn=esc(vName()||meta.vessel||'Vessel'),now=new Date();

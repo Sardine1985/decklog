@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-19
+- QR stickers for PMS jobs: Office → "Print QR stickers for jobs" prints a sheet of stickers, one per job on the vessel. Stick each on or next to its equipment; crew scan it with the phone camera and DeckLog opens straight on that job.
+- Links ending in ?job=<id> open that job after sign-in (the link is tidied from the address bar).
+- qrcode.js (qrcode-generator 1.4.4, MIT) added and saved for offline use (service worker v5).
+
 ## 2026-12-17
 - Activity log: every add, change and delete is recorded (who, whose profile, server time, what changed) in an append-only `audit` collection. Only the office can read it, and nobody can edit or delete it.
 - Signed-off records are locked by the database rules:

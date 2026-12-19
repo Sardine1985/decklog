@@ -1207,8 +1207,8 @@ function renderVessel(){
   ${adm?`<div class="card"><h3>Add a vessel</h3><p class="meta">Each vessel gets its own jobs, defects, plans and equipment list. Crew pick the vessel they're on.</p><div class="form2"><input id="nv-name" type="text" placeholder="Vessel name, e.g. Njord Alpha"><input id="nv-cls" type="text" placeholder="Class, e.g. 26m Damen Twin Axe"></div><div class="btns"><button class="btn" data-act="addVessel">Add vessel</button></div></div>`:''}`;
 }
 function applyFilter(){const q=jobFilter.trim().toLowerCase();document.querySelectorAll('#crew .task').forEach(b=>b.hidden=!!q&&!b.dataset.k.includes(q))}
-let pendingJob=null;try{pendingJob=new URLSearchParams(location.search).get('job');if(pendingJob)history.replaceState(null,'',location.pathname)}catch(_){}
-function openPendingJob(){if(!pendingJob||!ready()||!myRole())return;const j=pendingJob;pendingJob=null;if(task(j))setTimeout(()=>openTask(j),0);else toast("That job isn't on your vessel's PMS list")}
+let pendingJob=null;try{pendingJob=new URLSearchParams(location.search).get('job');if(pendingJob){sessionStorage.setItem('dlJob',pendingJob);history.replaceState(null,'',location.pathname)}else pendingJob=sessionStorage.getItem('dlJob')}catch(_){}
+function openPendingJob(){if(!pendingJob||!ready()||!myRole())return;const j=pendingJob;pendingJob=null;try{sessionStorage.removeItem('dlJob')}catch(_){}if(task(j))setTimeout(()=>openTask(j),0);else toast("That job isn't on your vessel's PMS list")}
 function render(){if(locked)return;try{openPendingJob()}catch(_){}
   try{$('oBadge').textContent=(canAdmin()&&Object.keys(JN).filter(k=>JN[k].role!=='visitor'&&pendingJoin(k)).length)||''}catch(_){}
   try{$('cBadge').textContent=(ready()&&T.filter(t=>{const r=state(t).rank;return r===1||r===2}).length)||''}catch(_){}
